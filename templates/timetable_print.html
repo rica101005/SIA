@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My week · tekAnote</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="print-body">
+  <!-- Everything in here is for the screen; the printed page is the grid alone -->
+  <div class="print-bar">
+    <div class="span-toggle">
+      <a href="{{ url_for('setup_print') }}" {% if span == 'fit' %}class="current"{% endif %}>Hours in use</a>
+      <a href="{{ url_for('setup_print', hours='all') }}" {% if span == 'all' %}class="current"{% endif %}>Whole day</a>
+    </div>
+    <button class="btn" onclick="window.print()">Print / save as PDF</button>
+    <span class="muted small">{{ grid_from|clock }} to {{ grid_to|clock }}</span>
+    <a class="btn" href="{{ url_for('setup') }}">Back to setup</a>
+  </div>
+
+  <main class="print-sheet">
+    <h1>My week</h1>
+    <div class="timetable" style="--rows: {{ slot_rows }}">
+      <div class="tt-corner"></div>
+      {% for col in columns %}
+      <div class="tt-head">{{ col.name }}</div>
+      {% endfor %}
+
+      <div class="tt-hours">
+        {% for h in hour_marks %}
+        <span style="grid-row: {{ h.row }}">{{ h.label }}</span>
+        {% endfor %}
+      </div>
+
+      {% for col in columns %}
+      <div class="tt-col">
+        {% for b in col.blocks %}
+        <div class="tt-block {{ b.kind }} {% if b.short %}tight{% endif %}"
+             style="grid-row: {{ b.row_start }} / {{ b.row_end }}">
+          <strong>{{ b.title }}</strong>
+          <span>{{ b.label }}{% if b.note %} · {{ b.note }}{% endif %}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </main>
+</body>
+</html>

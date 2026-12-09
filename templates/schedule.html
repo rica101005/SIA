@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Schedule · tekAnote{% endblock %}
+{% block content %}
+<style>
+  /* Star for notes marked important in Reminders */
+  .star { color: #e67700; font-size: .95em; line-height: 1; margin-right: .25em; }
+  @media (prefers-color-scheme: dark) { .star { color: #fcc419; } }
+  /* Today looks like every other day; only its date number is blue */
+  .schedule-page .day.is-today h3 span { color: #3b5bdb; }
+</style>
+<main class="schedule-page">
+  <header class="week-head">
+    <div class="month-nav">
+      <a class="btn round" href="{{ url_for('schedule', week=prev_week) }}" title="Previous week">‹</a>
+      <h2>{{ month_label }}</h2>
+      <a class="btn round" href="{{ url_for('schedule', week=next_week) }}" title="Next week">›</a>
+    </div>
+    <div class="week-sub">
+      <span class="muted small">{{ start.strftime('%b %d') }} – {{ end.strftime('%b %d') }} · {{ free_total }} free</span>
+      <a class="btn export" href="{{ url_for('week_ics', week=start.isoformat()) }}">Export week (.ics)</a>
+    </div>
+  </header>
+
+  {% if not has_blocks %}
+  <p class="notice">No classes or shifts set up yet, so the whole day counts as free.
+    <a href="{{ url_for('setup') }}">Set up my schedule</a></p>
+  {% endif %}
+
+  <div class="carousel">
+    <button class="rail" data-dir="-1" aria-label="Scroll to earlier days" hidden>‹</button>
+    <div class="week" id="week">
+    {% for day in days %}
+    <section class="day {% if day.is_today %}is-today{% endif %}" {% if day.is_today %}data-today{% endif %}>
+      <h3>{{ day.date.strftime('%a') }}
+        <span>{% if day.date.day == 1 %}{{ day.date.strftime('%b') }} {% endif %}{{ day.date.day }}</span>
+      </h3>
+
+      {% for item in day.rows %}
+        {% if item.type == 'block' %}
+        <div class="block {{ item.kind }}"
+             {% if item.color %}style="--block-color: {{ item.color }}; border-left-color: {{ item.color }}; background-color: color-mix(in srgb, {{ item.color }} 12%, var(--card));"{% endif %}>
+          <span class="time">{{ item.start|clock }}–{{ item.end|clock }}</span>
+          <p>{{ item.title }}{% if item.note %} <em class="note">{{ item.note }}</em>{% endif %}</p>
+          {% for n in item.notes %}
+          <div class="block-note">
+            {% if n.important %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}
+            <span class="cat">{{ n.category }}</span>
+            {% if n.due_at and 'T' in n.due_at %}<span class="time">{{ n.due_at[11:16]|clock }}</span>{% endif %}
+            <span class="block-note-text">{{ n.text }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% elif item.type == 'free' %}
+        <div class="free">{{ item.start|clock }}–{{ item.end|clock }} · free {{ item.label }}</div>
+        {% else %}
+        <article class="entry">
+          <div class="meta">
+            {% if item.entry.important %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}
+            <span class="time">{{ item.start|clock if item.start else 'All day' }}</span>
+            <span class="cat">{{ item.entry.category }}</span>
+            {% if item.block %}<span class="cat block-tag">{{ item.block }}</span>{% endif %}
+          </div>
+          <p>{{ item.entry.text }}</p>
+        </article>
+        {% endif %}
+      {% endfor %}
+    </section>
+    {% endfor %}
+    </div>
+    <button class="rail" data-dir="1" aria-label="Scroll to later days" hidden>›</button>
+  </div>
+
+  {% if undated %}
+  <section class="undated" id="no-date">
+    <h3>No date yet</h3>
+    {% for e in undated %}
+    <article class="entry">
+      <p>{{ e.text }}</p>
+      <span class="cat">{{ e.category }}</span>
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+</main>
+<script src="{{ url_for('static', filename='schedule.js') }}"></script>
+{% endblock %}

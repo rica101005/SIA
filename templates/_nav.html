@@ -1,0 +1,10 @@
+<nav class="topbar">
+  <div class="navbox" role="navigation" aria-label="Sections">
+    <a href="{{ url_for('capture') }}" {% if request.endpoint == 'capture' %}class="current"{% endif %}>Write</a>
+    <a href="{{ url_for('notes') }}" {% if request.endpoint == 'notes' %}class="current"{% endif %}>Notes</a>
+    <a href="{{ url_for('reminders') }}" {% if request.endpoint == 'reminders' %}class="current"{% endif %}>Reminders</a>
+    <a href="{{ url_for('schedule') }}" {% if request.endpoint == 'schedule' %}class="current"{% endif %}>Schedule</a>
+    <a href="{{ url_for('sleep') }}" {% if request.endpoint == 'sleep' %}class="current"{% endif %}>Sleep</a>
+    <a href="{{ url_for('setup') }}" {% if request.endpoint == 'setup' %}class="current"{% endif %}>Setup</a>
+  </div>
+</nav>

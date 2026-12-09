@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Reminders · tekAnote{% endblock %}
+{% block content %}
+<style>
+  /* Reminder rows: everything vertically centred, equal padding top and bottom */
+  main.page ul.reminders > li.reminder {
+    display: flex; align-items: center; gap: .9rem;
+    padding: .9rem 1rem; min-height: 4rem;
+  }
+  main.page ul.reminders > li.reminder form.tick,
+  main.page ul.reminders > li.reminder form.star {
+    display: flex; align-items: center; align-self: center; margin: 0;
+  }
+  main.page ul.reminders > li.reminder .body {
+    flex: 1; min-width: 0; margin: 0; padding: 0;
+    display: flex; flex-direction: column; justify-content: center; gap: .3rem;
+  }
+  main.page ul.reminders > li.reminder .body p { margin: 0; line-height: 1.4; }
+  main.page ul.reminders > li.reminder .meta {
+    display: flex; align-items: center; gap: .75rem;
+    margin: 0; padding: 0; font-size: .9rem; line-height: 1.4;
+    justify-content: flex-start !important;
+  }
+  /* Exam and Today stay together on the left, whatever order they come in */
+  main.page ul.reminders > li.reminder .meta > * { margin-left: 0 !important; margin-right: 0; }
+  /* + calendar and the star are the same height, so they read as a pair */
+  main.page ul.reminders > li.reminder form.star button {
+    width: 2.25rem; height: 2.25rem; padding: 0; box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  main.page ul.reminders > li.reminder > .add-cal {
+    flex: none; align-self: center; box-sizing: border-box; height: 2.25rem; padding: 0 .85rem;
+    display: inline-flex; align-items: center; line-height: 1;
+    border: 1px solid currentColor; border-radius: 10px; text-decoration: none;
+  }
+  main.page ul.reminders > li.reminder > .add-cal:hover { background: rgba(59, 91, 219, .08); }
+  /* Delete sits between + calendar and the star: same height, radius and padding as + calendar */
+  main.page ul.reminders > li.reminder form.del {
+    display: flex; align-items: center; align-self: center; flex: none; margin: 0;
+  }
+  main.page ul.reminders > li.reminder form.del button {
+    box-sizing: border-box; height: 2.25rem; padding: 0 .85rem; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    font: inherit; font-size: .9rem; cursor: pointer;
+    color: var(--danger, #c2255c); background: transparent;
+    border: 1px solid currentColor; border-radius: 10px;
+  }
+  main.page ul.reminders > li.reminder form.del button:hover { background: rgba(194, 37, 92, .08); }
+  /* Title and summary on the left, the filter on the right, on the same level */
+  .rem-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .rem-head .rem-title h2, .rem-head .rem-title .lead { margin-bottom: 0; }
+  .rem-head .span-toggle { margin: 0; flex: none; }
+</style>
+<main class="page">
+  <div class="rem-head">
+  <div class="rem-title">
+  <h2>Reminders</h2>
+  <p class="lead">
+    {% if nothing_open %}
+      Nothing is waiting on you. Anything you write shows up here until you tick it off.
+    {% else %}
+      {{ overdue_count }} overdue · {{ today_count }} due today · {{ starred_count }} marked important.
+    {% endif %}
+  </p>
+  </div>
+
+  <div class="span-toggle" role="group" aria-label="Filter reminders">
+    {% for key, label in [('all', 'All'), ('open', 'Unfinished'), ('overdue', 'Overdue'), ('done', 'Finished')] %}
+    <a href="{{ url_for('reminders', show=(key if key != 'all' else none)) }}" {% if show == key %}class="current" aria-current="page"{% endif %}>{{ label }} {{ counts[key] }}</a>
+    {% endfor %}
+  </div>
+  </div>
+
+  {% if empty and show != 'all' %}
+  <p class="muted">Nothing {{ {'open': 'unfinished', 'overdue': 'overdue', 'done': 'finished'}[show] }}.</p>
+  {% endif %}
+
+  {% for label, items, key in groups %}
+  <section class="card group {{ key }}">
+    <h3>{{ label }} <span class="count">{{ items|length }}</span></h3>
+    <ul class="reminders">
+      {% for e in items %}
+      <li class="reminder {% if e.important %}starred{% endif %}">
+        <form method="post" class="tick">
+          <input type="hidden" name="action" value="done" />
+          <input type="hidden" name="id" value="{{ e.id }}" />
+          <button title="Mark as done" aria-label="Mark as done">○</button>
+        </form>
+
+        <div class="body">
+          <p>{{ e.text }}</p>
+          <div class="meta">
+            <span class="cat">{{ e.category }}</span>
+            {% if e.when %}<span class="when {% if key == 'overdue' %}late{% endif %}">{{ e.when }}</span>{% endif %}
+          </div>
+        </div>
+
+        {% if e.due_at %}<a class="add-cal" href="{{ url_for('entry_ics', entry_id=e.id) }}">+ calendar</a>{% endif %}
+
+        <form method="post" class="del" onsubmit="return confirm('Delete this note for good?');">
+          <input type="hidden" name="action" value="delete" />
+          <input type="hidden" name="id" value="{{ e.id }}" />
+          <button type="submit" title="Delete this note" aria-label="Delete this note">Delete</button>
+        </form>
+
+        <form method="post" class="star">
+          <input type="hidden" name="action" value="star" />
+          <input type="hidden" name="id" value="{{ e.id }}" />
+          <button title="{% if e.important %}Not important any more{% else %}Mark as important{% endif %}"
+                  aria-label="Mark as important" aria-pressed="{{ 'true' if e.important else 'false' }}">
+            {% if e.important %}★{% else %}☆{% endif %}
+          </button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+
+  {% if done %}
+  <section class="card">
+    <h3>{{ 'Finished' if show == 'done' else 'Just finished' }}</h3>
+    <ul class="reminders">
+      {% for e in done %}
+      <li class="reminder is-done">
+        <form method="post" class="tick">
+          <input type="hidden" name="action" value="done" />
+          <input type="hidden" name="id" value="{{ e.id }}" />
+          <button title="Put it back" aria-label="Put it back">●</button>
+        </form>
+        <div class="body">
+          <p>{{ e.text }}</p>
+          <div class="meta"><span class="cat">{{ e.category }}</span></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

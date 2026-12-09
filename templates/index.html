@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  /* Notification under the note box */
+  .capture .status {
+    display: flex; align-items: center; gap: .5rem;
+    box-sizing: border-box; width: var(--note-w, 100%); max-width: 100%;
+    min-height: 2.25rem; margin: .5rem auto 0; padding: 0 .85rem;
+    border-radius: 10px; border: 1px solid transparent;
+    font-size: .92rem; line-height: 1.3;
+    background: transparent; color: inherit;
+  }
+  .capture .status:empty { display: none; }               /* takes no space until there is a message */
+  .capture .status.ok {
+    background: rgba(47, 158, 68, .12); border-color: rgba(47, 158, 68, .35); color: #2b8a3e;
+    animation: status-in .18s ease-out;
+  }
+  .capture .status.ok::before { content: "✓"; font-weight: 700; }
+  .capture .status.error {
+    background: rgba(224, 49, 49, .10); border-color: rgba(224, 49, 49, .35); color: #c92a2a;
+    animation: status-in .18s ease-out;
+  }
+  .capture .status.error::before { content: "!"; font-weight: 700; }
+  .capture .status .btn.link {
+    margin-left: auto; padding: .2rem .6rem; border-radius: 999px;
+    font-weight: 600; text-decoration: none; color: inherit;
+    border: 1px solid currentColor; background: transparent; cursor: pointer;
+  }
+  .capture .status .btn.link:hover { background: rgba(127, 127, 127, .15); }
+  @media (prefers-color-scheme: dark) {
+    .capture .status.ok { color: #69db7c; }
+    .capture .status.error { color: #ff8787; }
+  }
+  /* Repeat: same .btn buttons as the rest of the app; the chosen one takes .primary */
+  .repeat-opts { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .repeat-opts .btn:disabled { opacity: .5; cursor: not-allowed; }
+  @keyframes status-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .capture .status { animation: none !important; } }
+</style>
+<main class="capture-page">
+  <form id="capture" class="capture" novalidate>
+    <div class="capture-brand">
+      <a class="logo" href="{{ url_for('capture') }}">tek<span>A</span>note</a>
+    </div>
+
+    <p class="lead capture-sub">Capture a quick note, reminder, or schedule item — tekAnote parses the details automatically.</p>
+
+    <label for="note" class="sr-only">New note</label>
+    <textarea id="note" placeholder="Write or paste a note..." autofocus
+              aria-describedby="capture-keys"></textarea>
+
+    <!-- Save / undo / error messages appear right under the note box -->
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <!-- What the app read from the note. Suggested values are shown dashed until the user confirms or saves. -->
+    <section id="preview" class="suggest" aria-labelledby="suggest-title">
+      <div class="suggest-head">
+        <h2 id="suggest-title">Smart suggestion</h2>
+        <span id="confidence" class="badge" data-level="" aria-live="polite"></span>
+      </div>
+
+      <div class="suggest-grid">
+        <label for="category" class="row-label">Category</label>
+        <div class="row-field" id="category-field">
+          <select id="category" aria-describedby="cat-reason">
+            <option value="">Choose…</option>
+            {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          </select>
+          <span id="cat-reason" class="reason"></span>
+        </div>
+
+        <label for="due-date" class="row-label">Date</label>
+        <div class="row-field" id="date-field">
+          <input type="date" id="due-date" aria-describedby="date-source" />
+          <span id="date-source" class="reason"></span>
+        </div>
+
+        <label for="due-time" class="row-label">Time</label>
+        <div class="row-field" id="time-field">
+          <input type="time" id="due-time" aria-describedby="time-source" />
+          <span id="time-source" class="reason"></span>
+        </div>
+
+        <label for="repeat-once" class="row-label">Repeat</label>
+        <div class="row-field" id="repeat-field">
+          <div class="repeat-opts" role="group" aria-label="How many times" data-weeks="{{ repeat_weeks }}">
+            <button type="button" class="btn primary" id="repeat-once" data-repeat="once" aria-pressed="true">Once</button>
+            <button type="button" class="btn" data-repeat="twice" aria-pressed="false">Twice</button>
+            <button type="button" class="btn" id="repeat-weekly" data-repeat="weekly" aria-pressed="false">Every week</button>
+          </div>
+          <span id="repeat-note" class="reason" aria-live="polite"></span>
+        </div>
+
+        <label for="entry-color" class="row-label">Color</label>
+        <div class="row-field color-field" id="color-field">
+          <input type="color" id="entry-color" value="#3b5bdb" />
+          <label class="color-auto">
+            <input type="checkbox" id="auto-color" checked />
+            <span>Auto (unique)</span>
+          </label>
+          <span id="color-note" class="reason"></span>
+        </div>
+      </div>
+
+      <p id="when-warning" class="warning" hidden></p>
+
+      <div class="suggest-foot">
+        <p id="capture-keys" class="keys">
+          <kbd>Enter</kbd> save · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> back to note
+        </p>
+        <div class="actions">
+          <button type="button" id="reset" class="btn" hidden>Use suggestion</button>
+          <button type="submit" class="btn primary save">Save <span aria-hidden="true">↵</span></button>
+        </div>
+      </div>
+    </section>
+
+  </form>
+
+  <section class="upcoming" aria-labelledby="upcoming-title">
+    <div class="upcoming-head">
+      <h2 id="upcoming-title">Upcoming <span class="count">{{ upcoming|length }}</span></h2>
+      <a href="{{ url_for('reminders') }}" class="upcoming-more">View all →</a>
+    </div>
+
+    {% if upcoming %}
+      <ul class="upcoming-list">
+        {% for item in upcoming %}
+          <li class="upcoming-item{% if item.important %} is-starred{% endif %}"
+              {% if item.color %}style="--item-color: {{ item.color }}; border-left: 4px solid {{ item.color }};"{% endif %}>
+            <span class="upcoming-dot" aria-hidden="true"
+                  {% if item.color %}style="background: {{ item.color }};"{% endif %}></span>
+            <div class="upcoming-body">
+              <p class="upcoming-text">{{ item.text }}</p>
+              <div class="upcoming-meta">
+                {% if item.category %}<span class="cat">{{ item.category }}</span>{% endif %}
+                {% if item.when %}<span class="when">{{ item.when }}</span>{% endif %}
+              </div>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted small upcoming-empty">No upcoming activities yet.</p>
+    {% endif %}
+  </section>
+</main>
+<script src="{{ url_for('static', filename='parser.js') }}"></script>
+<script src="{{ url_for('static', filename='capture.js') }}"></script>
+<script>
+  // Keep the notification exactly as wide as the note box (it follows the box if it is resized)
+  (function () {
+    const note = document.getElementById("note");
+    const form = document.getElementById("capture");
+    if (!note || !form) return;
+    const sync = () => form.style.setProperty("--note-w", note.offsetWidth + "px");
+    sync();
+    if (window.ResizeObserver) new ResizeObserver(sync).observe(note);
+    window.addEventListener("resize", sync);
+  })();
+
+  // Give "Upcoming" the same breathing room below the Smart suggestion card as the card has
+  // below the note box (measured, so it follows whatever spacing the page's CSS uses).
+  (function () {
+    const note = document.getElementById("note");
+    const preview = document.getElementById("preview");
+    const status = document.getElementById("status");
+    const upcoming = document.querySelector(".upcoming");
+    if (!note || !preview || !upcoming) return;
+    const form = document.getElementById("capture");
+    function matchGap() {
+      if (status && status.textContent.trim()) return;       // a message is showing; measure when it is gone
+      // Margins between the form and Upcoming would merge, so only Upcoming's own margin is used
+      if (form) form.style.marginBottom = "0";
+      upcoming.style.display = "flow-root";                  // its own margin must not merge with its first child
+      upcoming.style.marginTop = "0";
+      const wanted = preview.getBoundingClientRect().top - note.getBoundingClientRect().bottom;
+      const base = upcoming.getBoundingClientRect().top - preview.getBoundingClientRect().bottom;
+      if (wanted > 0) upcoming.style.marginTop = Math.max(0, wanted - base) + "px";
+    }
+    matchGap();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(matchGap);
+    window.addEventListener("load", matchGap);
+    window.addEventListener("resize", matchGap);
+  })();
+
+  // The "Upcoming" title sits as far above its first card as "Smart suggestion" sits above Category
+  (function () {
+    const sTitle = document.getElementById("suggest-title");
+    const category = document.getElementById("category");
+    const uTitle = document.getElementById("upcoming-title");
+    const first = document.querySelector(".upcoming-list, .upcoming-empty");
+    if (!sTitle || !category || !uTitle || !first) return;
+    const head = uTitle.closest(".upcoming-head");
+    function matchHeadGap() {
+      if (head) head.style.marginBottom = "0";
+      first.style.marginTop = "0";                           // the gap is set only by the padding below,
+      first.style.paddingTop = "0";                          // so a first card's own margin cannot swallow it
+      const wanted = category.getBoundingClientRect().top - sTitle.getBoundingClientRect().bottom;
+      const card = first.firstElementChild || first;          // the first card (or the empty message)
+      const base = card.getBoundingClientRect().top - uTitle.getBoundingClientRect().bottom;
+      if (wanted > 0) first.style.paddingTop = Math.max(0, wanted - base) + "px";
+    }
+    matchHeadGap();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(matchHeadGap);
+    window.addEventListener("load", matchHeadGap);
+    window.addEventListener("resize", matchHeadGap);
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,8 @@
+{
+  "name": "tekanote",
+  "private": true,
+  "description": "Only for running the parser tests; the app itself needs just Python and requirements.txt.",
+  "scripts": {
+    "test": "node --test tests/parser.test.js tests/timezone.test.js"
+  }
+}

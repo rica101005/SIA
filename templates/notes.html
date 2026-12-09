@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Notes · tekAnote{% endblock %}
+{% block content %}
+<style>
+  /* One line under the Edit fields: what the date and time were read from */
+  .edit-hint { flex: 1 1 100%; margin: 0; }
+  .edit-hint:empty { display: none; }
+</style>
+<main class="page">
+  <h2>Notes</h2>
+  <p class="lead">Search everything you've written, fix a category or date, or delete what you don't need.</p>
+
+  <form class="card form search" method="get" role="search" aria-label="Search notes">
+    <label class="grow">Search
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="words in the note" />
+    </label>
+    <label>Category
+      <select name="category">
+        <option value="">Any</option>
+        {% for c in categories %}<option {% if filters.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Date
+      <select name="when">
+        <option value="">Any</option>
+        <option value="dated" {% if filters.when == 'dated' %}selected{% endif %}>Has a date</option>
+        <option value="undated" {% if filters.when == 'undated' %}selected{% endif %}>No date</option>
+      </select>
+    </label>
+    <label>From <input type="date" name="from" value="{{ filters.from }}" /></label>
+    <label>To <input type="date" name="to" value="{{ filters.to }}" /></label>
+    <label>Status
+      <select name="status">
+        <option value="">Any</option>
+        <option value="planned" {% if filters.status == 'planned' %}selected{% endif %}>Open</option>
+        <option value="done" {% if filters.status == 'done' %}selected{% endif %}>Done</option>
+      </select>
+    </label>
+    <button class="btn primary">Search</button>
+    {% if filtered %}<a class="btn" href="{{ url_for('notes') }}">Clear</a>{% endif %}
+    <button type="button" class="btn danger" {% if not total_notes %}disabled{% endif %}
+            title="Delete every saved note"
+            onclick="if (confirm({{ ('Delete all ' ~ total_notes ~ ' note' ~ ('' if total_notes == 1 else 's') ~ ('?\n\nThis includes notes not shown in this search.' if filtered else '?') ~ '\n\nThis cannot be undone. Your classes and shifts in My week are kept.')|tojson|forceescape }})) document.getElementById('delete-all').submit();">Delete all</button>
+  </form>
+
+  <!-- Only submitted after the user presses OK in the popup above -->
+  <form method="post" id="delete-all" hidden>
+    <input type="hidden" name="action" value="delete_all" />
+    <input type="hidden" name="confirm" value="yes" />
+  </form>
+
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  <p class="notice" aria-live="polite">
+    {{ notes|length }} note{{ '' if notes|length == 1 else 's' }}{% if filtered %} found{% endif %}{% if notes|length == 200 %} (showing the first 200){% endif %}.
+  </p>
+
+  {% if notes %}
+  <ul class="card reminders note-list">
+    {% for n in notes %}
+    <li class="reminder {% if n.status == 'done' %}is-done{% endif %}">
+      <div class="body">
+        <p>{{ n.text }}</p>
+        <div class="meta">
+          <span class="cat">{{ n.category }}</span>
+          {% if n.block %}<span class="cat block-tag" title="Shown under this schedule">{{ n.block }}</span>{% endif %}
+          {% if n.when %}<span class="when">{{ n.when }}</span>{% else %}<span class="muted">No date</span>{% endif %}
+        </div>
+
+        <div class="row-actions">
+          <details class="edit" {% if editing == n.id %}open{% endif %}>
+            <summary>Edit</summary>
+            <form method="post" class="form">
+              <input type="hidden" name="id" value="{{ n.id }}" />
+              <input type="hidden" name="back" value="{{ back }}" />
+              <label class="grow">Text
+                <textarea name="text" rows="2" required>{{ n.text }}</textarea>
+              </label>
+              <label>Category
+                <select name="category">
+                  {% for c in categories %}<option {% if n.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                </select>
+              </label>
+              <label>Schedule
+                <select name="block">
+                  <option value="auto">Auto{% if n.block %} ({{ n.block }}){% endif %}</option>
+                  <option value="none">None</option>
+                  {% for gid, title in block_options %}<option value="{{ gid }}">{{ title }}</option>{% endfor %}
+                </select>
+              </label>
+              <label>Date <input type="date" name="date" value="{{ (n.due_at or '')[:10] }}" /></label>
+              <label>Time <input type="time" name="time" value="{{ n.due_at[11:16] if n.due_at and 'T' in n.due_at else '' }}" /></label>
+              <p class="muted small edit-hint" aria-live="polite"></p>
+              <div class="edit-actions">
+                <button class="btn primary" name="action" value="save">Save</button>
+                <button type="button" class="btn cancel-edit">Cancel</button>
+                <button type="submit" class="btn danger" form="delete-{{ n.id }}">Delete</button>
+              </div>
+            </form>
+          </details>
+
+          <form method="post" class="inline-delete" id="delete-{{ n.id }}" onsubmit="return confirm('Delete this note for good?');">
+            <input type="hidden" name="action" value="delete" />
+            <input type="hidden" name="id" value="{{ n.id }}" />
+            <input type="hidden" name="back" value="{{ back }}" />
+            <button type="submit" class="btn danger">Delete</button>
+          </form>
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</main>
+<script src="{{ url_for('static', filename='parser.js') }}"></script>
+<script src="{{ url_for('static', filename='notes.js') }}"></script>
+{% endblock %}

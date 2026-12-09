@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Sleep · tekAnote{% endblock %}
+{% block content %}
+<main class="page">
+  <h2>Sleep</h2>
+  <p class="lead">Your goal is {{ goal }} hours a night. Bed at {{ bed_time|clock }}, up at {{ wake_time|clock }}.</p>
+
+  <section class="card">
+    <div class="stats">
+      <div class="stat">
+        <span class="figure">{% if average %}{{ average }}h{% else %}—{% endif %}</span>
+        <span class="muted">average, last 7 nights</span>
+      </div>
+      <div class="stat">
+        <span class="figure">{{ nights_met }}/{{ nights_logged or 0 }}</span>
+        <span class="muted">nights that met the goal</span>
+      </div>
+    </div>
+
+    <figure class="chart">
+      <figcaption class="muted">Hours slept · the dashed line is your {{ goal }}h goal</figcaption>
+      <div class="bars" >
+        {% for n in nights %}
+        <div class="bar-row" title="{% if n.hours %}{{ n.slept_at|clock }} – {{ n.woke_at|clock }} · {{ n.hours }}h{% else %}Not recorded{% endif %}">
+          <span class="bar-label">{{ n.label }}</span>
+          <div class="track">
+            {% if n.hours %}<div class="bar {% if n.short %}short{% endif %}" style="width: {{ n.percent }}%"></div>{% endif %}
+            <span class="goal-mark" style="left: {{ goal_percent }}%"></span>
+          </div>
+          <span class="bar-value">{% if n.hours %}{{ n.hours }}h{% else %}—{% endif %}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </figure>
+  </section>
+
+  <section class="card">
+    <h3>Record a night</h3>
+    <form method="post" class="form">
+      <label>Woke up on <input type="date" name="wake_date" value="{{ today }}" required /></label>
+      <label>Slept at <input type="time" name="slept_at" value="{{ bed_time }}" required /></label>
+      <label>Woke at <input type="time" name="woke_at" value="{{ wake_time }}" required /></label>
+      <button class="save">Save night</button>
+    </form>
+    <p class="muted small">Saving the same date again replaces that night.</p>
+  </section>
+</main>
+{% endblock %}

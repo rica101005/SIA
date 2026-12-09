@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block title %}Setup · tekAnote{% endblock %}
+{% block content %}
+<style>
+  /* Star for notes marked important in Reminders */
+  .star { color: #e67700; font-size: .95em; line-height: 1; margin-right: .25em; }
+  @media (prefers-color-scheme: dark) { .star { color: #fcc419; } }
+
+  /* Others: notes this week that are not under a class or shift on their day */
+  .loose { margin-top: 1rem; }
+  .loose h4 { margin: 0 0 .5rem; font-size: .95rem; }
+  .loose h4 .muted { font-weight: 400; }   /* the explanation is plain text, only "Others" is bold */
+  .loose-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+  .loose-day { border: 1px solid rgba(128, 128, 128, .25); border-radius: 10px; padding: .5rem .65rem; min-width: 0; }
+  .loose-head { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .25rem; }
+  .loose-day.today .loose-head { color: #3b5bdb; }
+  .loose-note { font-size: .85rem; line-height: 1.35; padding: .3rem 0; border-top: 1px solid rgba(128, 128, 128, .2); overflow-wrap: anywhere; }
+  .loose-note .meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+  .loose-none { font-size: .85rem; }
+  .loose-undated { margin-top: .5rem; }
+</style>
+<main class="page wide">
+  <h2>My week</h2>
+  <p class="lead">Classes and work shifts repeat every week. tekAnote treats the time around them as your free time.</p>
+
+  <section class="card">
+    {% if table_empty %}
+    <p class="muted">Nothing set up yet. Your week fills in here as you add classes and shifts below.</p>
+    {% else %}
+    <div class="span-toggle">
+      <a href="{{ url_for('setup') }}" {% if span == 'fit' %}class="current"{% endif %}>Hours in use</a>
+      <a href="{{ url_for('setup', hours='all') }}" {% if span == 'all' %}class="current"{% endif %}>Whole day</a>
+    </div>
+    <div class="timetable-scroll">
+      <div class="timetable" style="--rows: {{ slot_rows }}">
+        <div class="tt-corner"></div>
+        {% for col in columns %}
+        <div class="tt-head {% if col.is_today %}today{% endif %}">{{ col.name }}</div>
+        {% endfor %}
+
+        <div class="tt-hours">
+          {% for h in hour_marks %}
+          <span style="grid-row: {{ h.row }}">{{ h.label }}</span>
+          {% endfor %}
+        </div>
+
+        {% for col in columns %}
+        <div class="tt-col {% if col.is_today %}today{% endif %}">
+          {% for b in col.blocks %}
+          <a class="tt-block {{ b.kind }} {% if b.expired %}expired{% endif %} {% if b.short %}tight{% endif %}"
+             href="{{ url_for('setup', edit=b.id, hours=('all' if span == 'all' else none)) }}#editor"
+             style="grid-row: {{ b.row_start }} / {{ b.row_end }}{% if b.color %}; --block-color: {{ b.color }}; border-left-color: {{ b.color }}; background-color: color-mix(in srgb, {{ b.color }} 14%, transparent);{% endif %}"
+             title="{{ b.title }} · {{ b.label }}{% if b.note %} · {{ b.note }}{% endif %}{% if b.expired %} · finished{% endif %}{% for n in b.notes %}&#10;{{ '★' if n.important else '•' }} {{ n.text }} ({{ n.when or 'no date' }}){% endfor %}">
+            <strong>{{ b.title }}</strong>
+            <span>{{ b.label }}{% if b.note %} · {{ b.note }}{% endif %}</span>
+            {% if b.notes %}<span class="tt-notes">{% if b.notes|selectattr('important')|list %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}{{ b.notes|length }} note{{ '' if b.notes|length == 1 else 's' }}</span>{% endif %}
+          </a>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if loose_days|select|list or loose_undated %}
+    <div class="loose">
+      <h4>Others <span class="muted small">notes this week that are not under a class or shift.</span></h4>
+      <div class="loose-grid">
+        {% for i, name in day_names %}
+        <div class="loose-day {% if columns[i].is_today %}today{% endif %}">
+          <span class="loose-head">{{ name }}</span>
+          {% for n in loose_days[i] %}
+          <div class="loose-note">
+            <div class="meta">
+              {% if n.important %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}
+              <span class="cat">{{ n.category }}</span>
+              {% if n.block %}<span class="cat block-tag">{{ n.block }}</span>{% endif %}
+              {% if n.due_at and 'T' in n.due_at %}<span class="time">{{ n.due_at[11:16]|clock }}</span>{% endif %}
+            </div>
+            {{ n.text }}
+          </div>
+          {% else %}
+          <span class="muted loose-none">&ndash;</span>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      {% if loose_undated %}
+      <div class="loose-day loose-undated">
+        <span class="loose-head">No date yet</span>
+        {% for n in loose_undated %}
+        <div class="loose-note">
+          <div class="meta">
+            {% if n.important %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}
+            <span class="cat">{{ n.category }}</span>
+            {% if n.block %}<span class="cat block-tag">{{ n.block }}</span>{% endif %}
+          </div>
+          {{ n.text }}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+    <div class="export-row">
+      <a class="btn" href="{{ url_for('setup_print', hours=('all' if span == 'all' else none)) }}" target="_blank" rel="noopener">Print / PDF</a>
+      <a class="btn" href="{{ url_for('timetable_ics') }}">Calendar (.ics)</a>
+      <span class="muted small">Showing {{ grid_from|clock }} to {{ grid_to|clock }}{% if span == 'all' %}, your whole day{% endif %} — pick a block to change it below.</span>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card" id="editor">
+    <h3>{% if editing %}Edit “{{ editing.title }}”{% else %}Add a Schedule{% endif %}</h3>
+    <form method="post" class="form" id="block-form">
+      <input type="hidden" name="action" value="save_block" />
+      {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}" />{% endif %}
+      <label>Name <input name="title" placeholder="e.g. SIA Class Schedule" value="{{ editing.title if editing else '' }}" required /></label>
+      <label>Type
+        <select name="kind">
+          {% for k in kinds %}
+          <option value="{{ k }}" {% if editing and editing.kind == k %}selected{% endif %}>{{ k }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="setup-color-group">
+        <span class="setup-color-label">Color</span>
+        <div class="color-picker-inline">
+          <input type="color" name="color" value="{{ editing.color if editing else '#3b5bdb' }}" />
+          <label class="color-auto setup-auto-inline">
+            <input type="checkbox" name="auto_color" value="1" {% if not editing %}checked{% endif %} />
+            <span>Auto (unique)</span>
+          </label>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Days</legend>
+        <div class="days">
+          {% for i, name in day_names %}
+          <label class="day-check">
+            <input type="checkbox" name="weekdays" value="{{ i }}" data-day="{{ i }}"
+                   {% if editing and editing.times.get(i|string) %}checked{% endif %} /> {{ name }}
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <div class="day-hours">
+        {% for i, name in day_names %}
+        {% set times = editing.times.get(i|string) if editing else None %}
+        <div class="day-time" data-day="{{ i }}" {% if not times %}hidden{% endif %}>
+          <span class="day-name">{{ name }}</span>
+          <input type="time" name="start_{{ i }}" value="{{ times[0] if times else '08:00' }}"
+                 {% if not times %}disabled{% endif %} aria-label="{{ name }} start" />
+          <span class="dash">–</span>
+          <input type="time" name="end_{{ i }}" value="{{ times[1] if times else '10:00' }}"
+                 {% if not times %}disabled{% endif %} aria-label="{{ name }} end" />
+          <input class="day-note" name="note_{{ i }}" value="{{ times[2] if times else '' }}"
+                 placeholder="note, e.g. Room 1" maxlength="60"
+                 {% if not times %}disabled{% endif %} aria-label="{{ name }} note" />
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="form-row">
+        <label>Starts <input type="date" name="active_from" value="{{ editing.active_from or '' if editing else '' }}" /></label>
+        <label>Ends <input type="date" name="active_to" value="{{ editing.active_to or '' if editing else '' }}" /></label>
+        <button class="save">{% if editing %}Save changes{% else %}Add Schedule{% endif %}</button>
+        {% if editing %}<a class="btn" href="{{ url_for('setup', hours=('all' if span == 'all' else none)) }}#editor">Cancel</a>{% endif %}
+      </div>
+    </form>
+  </section>
+
+  {% macro note_list(items) %}
+    <ul class="block-notes">
+      {% for n in items %}
+      <li>{% if n.important %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}<span class="cat">{{ n.category }}</span> {{ n.text }}
+        <span class="muted">{% if n.when %}· {{ n.when }}{% else %}· no date{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  {% endmacro %}
+
+  {% if blocks or others %}
+  <section class="card">
+    <h3>Everything in the week</h3>
+    <table class="blocks">
+      <tbody>
+        {% for b in blocks %}
+        <tr class="{% if editing and editing.id == b.id %}being-edited{% endif %}{% if b.notes %} has-notes{% endif %}">
+          <td><span class="dot {{ b.kind }}"{% if b.color %} style="background: {{ b.color }};"{% endif %}></span>{{ b.title }}</td>
+          <td class="muted">{{ b.kind }}</td>
+          <td class="when-cell">
+            <div class="when-list">
+              {% for w in b.when %}<span class="when-day">{{ w.day }} {{ w.time }}{% if w.note %}
+                <em class="note">{{ w.note }}</em>{% endif %}</span>{% endfor %}
+            </div>
+          </td>
+          <td class="muted">{% if b.active_to %}until {{ b.active_to }}{% endif %}</td>
+          <td class="actions">
+            <div class="row-actions">
+              <a class="btn edit-link" href="{{ url_for('setup', edit=b.id, hours=('all' if span == 'all' else none)) }}#editor">Edit</a>
+              <form method="post" class="inline-delete"
+                    onsubmit="return confirm({{ ('Delete “' ~ b.title ~ '” from your week?\n\nAll its days and times will be removed. Notes about it are kept.')|tojson|forceescape }});">
+                <input type="hidden" name="action" value="delete_block" />
+                <input type="hidden" name="id" value="{{ b.id }}" />
+                <button type="submit" class="btn danger">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% if b.notes %}
+        <tr class="block-notes-row">
+          <td colspan="5">
+            <ul class="block-notes">
+              {% for n in b.notes %}
+              <li>{% if n.important %}<span class="star" title="Important" aria-label="Important">★</span>{% endif %}<span class="cat">{{ n.category }}</span> {{ n.text }}
+                <span class="muted">{% if n.when %}· {{ n.when }}{% else %}· no date{% endif %}</span></li>
+              {% endfor %}
+            </ul>
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+
+        {# Notes this week that no schedule claims, so nothing added on the capture page goes missing #}
+        {% if others %}
+        <tr class="has-notes">
+          <td><span class="dot other"></span>Others</td>
+          <td class="muted">notes</td>
+          <td class="when-cell"><span class="muted">Not part of any schedule</span></td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr class="block-notes-row">
+          <td colspan="5">{{ note_list(others) }}</td>
+        </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h3>My day</h3>
+    <form method="post" class="form">
+      <input type="hidden" name="action" value="save_day" />
+      <label>I wake up at <input type="time" name="wake_time" value="{{ cfg.wake_time }}" required /></label>
+      <label>I go to bed at <input type="time" name="bed_time" value="{{ cfg.bed_time }}" required /></label>
+      <label>Sleep goal (hours) <input type="number" name="sleep_goal" step="0.5" min="1" max="14" value="{{ cfg.sleep_goal }}" required /></label>
+      <button class="save">Save</button>
+    </form>
+    <p class="muted small">These set how much of the day the timetable draws.</p>
+  </section>
+</main>
+<script src="{{ url_for('static', filename='setup.js') }}"></script>
+{% endblock %}
